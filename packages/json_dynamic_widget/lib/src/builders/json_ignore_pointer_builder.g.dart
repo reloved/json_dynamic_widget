@@ -56,7 +56,6 @@ class JsonIgnorePointerBuilder extends _JsonIgnorePointerBuilder {
 
     return IgnorePointer(
       ignoring: model.ignoring,
-      ignoringSemantics: model.ignoringSemantics,
       key: key,
       child: model.child?.build(childBuilder: childBuilder, context: context),
     );
