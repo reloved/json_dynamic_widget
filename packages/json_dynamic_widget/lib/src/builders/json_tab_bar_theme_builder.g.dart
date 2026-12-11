@@ -37,9 +37,12 @@ class JsonTabBarThemeBuilder extends _JsonTabBarThemeBuilder {
     ChildWidgetBuilder? childBuilder,
     required JsonWidgetData data,
   }) {
-    final model = JsonTabBarThemeBuilderModel.fromDynamic(
-      args,
-      registry: data.jsonWidgetRegistry,
+    final model = memoizeModel(
+      data.jsonWidgetRegistry,
+      () => JsonTabBarThemeBuilderModel.fromDynamic(
+        args,
+        registry: data.jsonWidgetRegistry,
+      ),
     );
 
     return model;

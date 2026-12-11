@@ -37,9 +37,12 @@ class JsonOffstageBuilder extends _JsonOffstageBuilder {
     ChildWidgetBuilder? childBuilder,
     required JsonWidgetData data,
   }) {
-    final model = JsonOffstageBuilderModel.fromDynamic(
-      args,
-      registry: data.jsonWidgetRegistry,
+    final model = memoizeModel(
+      data.jsonWidgetRegistry,
+      () => JsonOffstageBuilderModel.fromDynamic(
+        args,
+        registry: data.jsonWidgetRegistry,
+      ),
     );
 
     return model;

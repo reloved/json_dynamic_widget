@@ -38,9 +38,12 @@ class JsonCircularProgressIndicatorBuilder
     ChildWidgetBuilder? childBuilder,
     required JsonWidgetData data,
   }) {
-    final model = JsonCircularProgressIndicatorBuilderModel.fromDynamic(
-      args,
-      registry: data.jsonWidgetRegistry,
+    final model = memoizeModel(
+      data.jsonWidgetRegistry,
+      () => JsonCircularProgressIndicatorBuilderModel.fromDynamic(
+        args,
+        registry: data.jsonWidgetRegistry,
+      ),
     );
 
     return model;

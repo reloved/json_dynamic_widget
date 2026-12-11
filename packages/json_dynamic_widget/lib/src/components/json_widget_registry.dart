@@ -59,9 +59,10 @@ class JsonWidgetRegistry {
       (_) => dispose(),
     );
     _argProcessors = argProcessors ?? ArgProcessors.defaults;
-    _parentValueStreamSubscription = parent?.valueStream.listen(
-      (event) => _valueStreamController?.add(event),
-    );
+    _parentValueStreamSubscription = parent?.valueStream.listen((event) {
+      _valueStreamController?.add(event);
+      _notifyValueListeners(event.id);
+    });
   }
 
   static final JsonWidgetRegistry instance = JsonWidgetRegistry(
@@ -86,6 +87,7 @@ class JsonWidgetRegistry {
   final _internalValues = <String, dynamic>{}..addAll(CurvesValues.values);
   final JsonWidgetRegistry? _parent;
   final _values = <String?, dynamic>{};
+  final _valueListeners = <String, Set<VoidCallback>>{};
 
   late List<ArgProcessor> _argProcessors;
   StreamController<void>? _disposeStreamController =
@@ -133,9 +135,7 @@ class JsonWidgetRegistry {
     _values.clear();
 
     for (var element in keys) {
-      _valueStreamController?.add(
-        WidgetValueChanged(id: element, originator: null, value: null),
-      );
+      _emit(WidgetValueChanged(id: element, originator: null, value: null));
     }
   }
 
@@ -174,6 +174,55 @@ class JsonWidgetRegistry {
 
     _valueStreamController?.close();
     _valueStreamController = null;
+    _valueListeners.clear();
+  }
+
+  /// Registers [listener] to be notified when any of the [keys] change on
+  /// this registry or one of its parents. Unlike [valueStream], only the
+  /// listeners of the changed key are notified. Like [valueStream], listeners
+  /// are called asynchronously, so it is safe to set values during build.
+  ///
+  /// Returns a callback that removes the listener.
+  VoidCallback addValueListener(Iterable<String> keys, VoidCallback listener) {
+    final ids = keys.toList(growable: false);
+    for (final id in ids) {
+      (_valueListeners[id] ??= <VoidCallback>{}).add(listener);
+    }
+
+    return () {
+      for (final id in ids) {
+        final listeners = _valueListeners[id];
+        listeners?.remove(listener);
+        if (listeners?.isEmpty == true) {
+          _valueListeners.remove(id);
+        }
+      }
+    };
+  }
+
+  /// Whether args are processed by the default [ArgProcessors] only, which
+  /// means only `${...}` strings can make processed args differ from the raw
+  /// ones.
+  bool get usesDefaultArgProcessors =>
+      identical(_argProcessors, ArgProcessors.defaults);
+
+  void _emit(WidgetValueChanged event) {
+    _valueStreamController?.add(event);
+    _notifyValueListeners(event.id);
+  }
+
+  void _notifyValueListeners(String id) {
+    final listeners = _valueListeners[id];
+    if (listeners == null || listeners.isEmpty) {
+      return;
+    }
+
+    final snapshot = listeners.toList(growable: false);
+    scheduleMicrotask(() {
+      for (final listener in snapshot) {
+        listener();
+      }
+    });
   }
 
   /// Returns the variable value for the given [key].This will first check for
@@ -186,9 +235,12 @@ class JsonWidgetRegistry {
     var value = _values[key] ?? _internalValues[key];
     value ??= _parent?.getValue(key);
 
-    _logger.finest(
-      '[getValue]: [$originalKey] = [${value?.toString().substring(0, min(80, value?.toString().length ?? 0))}]',
-    );
+    if (_logger.isLoggable(Level.FINEST)) {
+      final text = value?.toString();
+      _logger.finest(
+        '[getValue]: [$originalKey] = [${text?.substring(0, min(80, text.length))}]',
+      );
+    }
 
     return value;
   }
@@ -317,9 +369,7 @@ class JsonWidgetRegistry {
     final hasKey = _values.containsKey(key);
     final result = _values.remove(key);
     if (hasKey == true) {
-      _valueStreamController?.add(
-        WidgetValueChanged(id: key, originator: originator, value: null),
-      );
+      _emit(WidgetValueChanged(id: key, originator: originator, value: null));
     }
 
     return result;
@@ -347,11 +397,14 @@ class JsonWidgetRegistry {
         equals = const DeepCollectionEquality().equals(current, value);
       }
       if (!equals) {
-        _logger.finest(
-          '[setValue]: [$key] = [${value?.toString().substring(0, min(80, value?.toString().length ?? 0))}]',
-        );
+        if (_logger.isLoggable(Level.FINEST)) {
+          final text = value.toString();
+          _logger.finest(
+            '[setValue]: [$key] = [${text.substring(0, min(80, text.length))}]',
+          );
+        }
         _values[key] = value;
-        _valueStreamController?.add(
+        _emit(
           WidgetValueChanged(id: key, originator: originator, value: value),
         );
       }

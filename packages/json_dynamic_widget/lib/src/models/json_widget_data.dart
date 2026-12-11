@@ -19,12 +19,26 @@ class JsonWidgetData extends JsonClass {
 
   static final Logger _logger = Logger('JsonWidgetData');
 
+  /// Prefix of ids generated when the JSON provides none.
+  static const autoIdPrefix = '_auto:';
+
+  static final _autoIds = Expando<Map<JsonWidgetRegistry, String>>(
+    'JsonWidgetData.autoIds',
+  );
+  static int _autoIdCount = 0;
+
   final dynamic jsonWidgetArgs;
   final JsonWidgetBuilder Function() jsonWidgetBuilder;
   final String jsonWidgetType;
   final JsonWidgetRegistry jsonWidgetRegistry;
   final Set<String> jsonWidgetListenVariables;
   final String jsonWidgetId;
+
+  /// Whether the id was given in the JSON or constructor, rather than
+  /// generated.
+  bool get hasProvidedId =>
+      !jsonWidgetId.startsWith(autoIdPrefix) &&
+      !Uuid.isValidUUID(fromString: jsonWidgetId);
 
   /// Decodes a JSON object into a dynamic widget.  The structure is the same
   /// for all dynamic widgets with the exception of the `args` value.  The
@@ -94,12 +108,13 @@ class JsonWidgetData extends JsonClass {
     } else if (map != null) {
       try {
         final type = map['type'];
-        final timer =
-            ExecutionWatch(
-              group: 'JsonWidgetData.fromDynamic',
-              name: type,
-              precision: TimerPrecision.microsecond,
-            ).start();
+        final timer = kDebugMode
+            ? ExecutionWatch(
+                group: 'JsonWidgetData.fromDynamic',
+                name: type,
+                precision: TimerPrecision.microsecond,
+              ).start()
+            : null;
         try {
           if (type is! String) {
             throw HandledJsonWidgetException(
@@ -128,12 +143,12 @@ class JsonWidgetData extends JsonClass {
               return builder(args, registry: registry);
             },
             jsonWidgetListenVariables: jsonWidgetListenVariables,
-            jsonWidgetId: map['id'],
+            jsonWidgetId: map['id'] ?? _autoId(map, registry),
             jsonWidgetRegistry: registry,
             jsonWidgetType: type,
           );
         } finally {
-          timer.stop();
+          timer?.stop();
         }
       } catch (e, stack) {
         if (e is HandledJsonWidgetException) {
@@ -190,6 +205,16 @@ $errorValue
     return result;
   }
 
+  /// Returns a unique id for a widget [map] without one. Parents parse their
+  /// children again whenever they rebuild, so the id is kept per map and
+  /// registry: the widget keeps its key, and so its state, while it is built
+  /// from the same JSON, like a server provided id. Ids are unique because
+  /// they also name registry values, page storage and visibility detectors.
+  static String _autoId(Object map, JsonWidgetRegistry registry) {
+    final ids = _autoIds[map] ??= <JsonWidgetRegistry, String>{};
+    return ids[registry] ??= '$autoIdPrefix${++_autoIdCount}';
+  }
+
   /// Get listen variables directly from [map].
   /// Changing the value of listen variables is causing [JsonWidgetData] to be
   /// rebuilt. Defining them in [map] is also stopping [ArgProcessor] from
@@ -244,17 +269,14 @@ $errorValue
 
     return JsonClass.removeNull({
       'type': jsonWidgetType,
-      // Skips the id if it's a valid (auto generated) UUID to avoid spamming
-      // the emitted JSON
-      'id': Uuid.isValidUUID(fromString: jsonWidgetId) ? null : jsonWidgetId,
-      'listen':
-          jsonWidgetListenVariables.isEmpty
-              ? null
-              : List<String>.from(jsonWidgetListenVariables),
-      'args':
-          jsonWidgetArgs is JsonClass
-              ? jsonWidgetArgs.toJson()
-              : jsonWidgetArgs,
+      // Skips generated and derived ids to avoid spamming the emitted JSON
+      'id': hasProvidedId ? jsonWidgetId : null,
+      'listen': jsonWidgetListenVariables.isEmpty
+          ? null
+          : List<String>.from(jsonWidgetListenVariables),
+      'args': jsonWidgetArgs is JsonClass
+          ? jsonWidgetArgs.toJson()
+          : jsonWidgetArgs,
     });
   }
 }

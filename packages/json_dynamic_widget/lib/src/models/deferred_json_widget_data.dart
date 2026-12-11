@@ -52,6 +52,9 @@ class DeferredJsonWidgetData implements JsonWidgetData {
   String get jsonWidgetId => data.jsonWidgetId;
 
   @override
+  bool get hasProvidedId => data.hasProvidedId;
+
+  @override
   Widget build({
     ChildWidgetBuilder? childBuilder,
     required BuildContext context,

@@ -14,10 +14,11 @@ import 'package:template_expressions/expressions.dart';
 ///
 /// Listen variable names for such a expression is ['var1'].
 class ExpressionArgProcessor implements ArgProcessor {
-  final _matchRegexp = RegExp(r'^\${\s*(.*?)\s*}$');
+  static final _matchRegexp = RegExp(r'^\${\s*(.*?)\s*}$');
+
   @override
   bool support(dynamic arg) {
-    return arg != null && arg is String && _matchRegexp.hasMatch(arg);
+    return arg is String && arg.startsWith(r'${') && _matchRegexp.hasMatch(arg);
   }
 
   @override
@@ -91,8 +92,7 @@ class ArgsExpressionEvaluator extends ExpressionEvaluator {
     dynamic objectIndexValue;
     final objectValue = eval(expression.object, context);
     if (objectValue != null) {
-      objectIndexValue =
-          eval(expression.object, context)[eval(expression.index, context)];
+      objectIndexValue = objectValue[eval(expression.index, context)];
     }
     return objectIndexValue;
   }

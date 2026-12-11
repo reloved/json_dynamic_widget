@@ -531,9 +531,12 @@ release mode.
 
         m.body = Code('''
 $idBuf
-final model = ${c.name}Model.fromDynamic(
-  args,
-  registry: data.jsonWidgetRegistry,
+final model = memoizeModel(
+  data.jsonWidgetRegistry,
+  () => ${c.name}Model.fromDynamic(
+    args,
+    registry: data.jsonWidgetRegistry,
+  ),
 );
 
 return model;

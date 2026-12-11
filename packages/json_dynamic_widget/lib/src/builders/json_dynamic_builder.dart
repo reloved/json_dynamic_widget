@@ -202,6 +202,7 @@ class _DynamicWidgetState extends State<_DynamicWidget> {
       if (mounted == true) {
         setState(() {
           _data.jsonWidgetArgs['children'] = _getChildrenData();
+          JsonWidgetBuilder.forgetModel(_data.jsonWidgetArgs);
         });
       }
     }

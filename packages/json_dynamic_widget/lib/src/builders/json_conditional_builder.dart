@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:json_conditional/json_conditional.dart';
 import 'package:json_dynamic_widget/json_dynamic_widget.dart';
 
@@ -51,7 +49,7 @@ class _ConditionalState extends State<_Conditional> {
 
   late Conditional _conditional;
   late JsonWidgetData _data;
-  StreamSubscription<WidgetValueChanged>? _subscription;
+  VoidCallback? _removeListener;
 
   static void _appendKeys(Conditional conditional, Set<String> keys) {
     conditional.values?.forEach((key, _) => keys.add(key));
@@ -64,29 +62,41 @@ class _ConditionalState extends State<_Conditional> {
   void initState() {
     super.initState();
 
-    _conditional = widget.conditional;
-    _appendKeys(widget.conditional, _keys);
-    _data = widget.data;
-    _subscription = widget.data.jsonWidgetRegistry.valueStream.listen(
-      _handleSubscription,
-    );
+    _init();
+  }
+
+  @override
+  void didUpdateWidget(_Conditional oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    _removeListener?.call();
+    _init();
   }
 
   @override
   void dispose() {
-    _subscription?.cancel();
-    _subscription = null;
+    _removeListener?.call();
+    _removeListener = null;
 
     super.dispose();
   }
 
-  void _handleSubscription(WidgetValueChanged event) {
-    if (_keys.contains(event.id) == true) {
-      _conditional = Conditional.fromDynamic(widget.model.conditional);
+  void _init() {
+    _conditional = widget.conditional;
+    _keys.clear();
+    _appendKeys(widget.conditional, _keys);
+    _data = widget.data;
+    _removeListener = widget.data.jsonWidgetRegistry.addValueListener(
+      _keys,
+      _handleValueChanged,
+    );
+  }
 
-      if (mounted == true) {
-        setState(() {});
-      }
+  void _handleValueChanged() {
+    _conditional = Conditional.fromDynamic(widget.model.conditional);
+
+    if (mounted == true) {
+      setState(() {});
     }
   }
 
