@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:execution_timer/execution_timer.dart';
 import 'package:flutter/foundation.dart';
@@ -26,6 +27,12 @@ class JsonWidgetData extends JsonClass {
     'JsonWidgetData.autoIds',
   );
   static int _autoIdCount = 0;
+
+  /// Keeps generated ids unique across app runs and devices, since some are
+  /// sent to servers, e.g. as form or frame ids.
+  static final _autoIdSession = Random.secure()
+      .nextInt(1 << 32)
+      .toRadixString(36);
 
   final dynamic jsonWidgetArgs;
   final JsonWidgetBuilder Function() jsonWidgetBuilder;
@@ -212,7 +219,7 @@ $errorValue
   /// they also name registry values, page storage and visibility detectors.
   static String _autoId(Object map, JsonWidgetRegistry registry) {
     final ids = _autoIds[map] ??= <JsonWidgetRegistry, String>{};
-    return ids[registry] ??= '$autoIdPrefix${++_autoIdCount}';
+    return ids[registry] ??= '$autoIdPrefix$_autoIdSession:${++_autoIdCount}';
   }
 
   /// Get listen variables directly from [map].
