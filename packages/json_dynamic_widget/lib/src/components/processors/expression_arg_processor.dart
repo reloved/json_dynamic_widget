@@ -64,13 +64,25 @@ class ArgsExpressionEvaluator extends ExpressionEvaluator {
 
   dynamic evaluate(Expression expression) => super.eval(expression, {});
 
+  /// Reads variables from the registry on every lookup instead of caching
+  /// them in [context], which nested evaluations share: a function called
+  /// earlier in the same expression may have changed them, e.g. `match_regex`.
   @override
   dynamic evalVariable(Variable variable, Map<String, dynamic> context) {
     final variableName = variable.identifier.name;
-    return super.evalVariable(
-      variable,
-      _updateContextIfNeeded(context, variableName),
-    );
+    if (context.containsKey(variableName)) {
+      return context[variableName];
+    }
+
+    final function = registry.getFunction(variableName);
+    if (function != null) {
+      return function;
+    }
+
+    if (calculateListenVariables) {
+      _jsonWidgetListenVariables.add(variableName);
+    }
+    return registry.getValue(variableName);
   }
 
   @override
@@ -115,23 +127,5 @@ class ArgsExpressionEvaluator extends ExpressionEvaluator {
       result = Function.apply(callee, arguments);
     }
     return result;
-  }
-
-  Map<String, dynamic> _updateContextIfNeeded(
-    Map<String, dynamic> context,
-    String variableName,
-  ) {
-    if (!context.containsKey(variableName)) {
-      final function = registry.getFunction(variableName);
-      if (function == null) {
-        if (calculateListenVariables) {
-          _jsonWidgetListenVariables.add(variableName);
-        }
-        context[variableName] = registry.getValue(variableName);
-      } else {
-        context[variableName] = function;
-      }
-    }
-    return context;
   }
 }

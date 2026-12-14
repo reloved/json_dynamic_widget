@@ -80,6 +80,35 @@ void main() {
     });
   });
 
+  group('expressions', () {
+    test('read values changed earlier in the same expression', () {
+      final registry = JsonWidgetRegistry(values: {'count': 1});
+      registry.registerFunction('bump', ({args, required registry}) {
+        registry.setValue('count', 2);
+        return 0;
+      });
+
+      final result = ExpressionArgProcessor()
+          .process(registry, r'${count + bump() + count}', <String>{})
+          .value;
+
+      expect(result, 3);
+    });
+
+    test('collect listen variables', () {
+      final registry = JsonWidgetRegistry(values: {'a': 1, 'b': 2});
+
+      final processed = ExpressionArgProcessor().process(
+        registry,
+        r'${a + b + a}',
+        null,
+      );
+
+      expect(processed.value, 4);
+      expect(processed.jsonWidgetListenVariables, {'a', 'b'});
+    });
+  });
+
   group('value listeners', () {
     test('only notify listeners of the changed key', () async {
       final registry = JsonWidgetRegistry();
