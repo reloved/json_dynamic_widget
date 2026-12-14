@@ -37,9 +37,12 @@ class JsonBaselineBuilder extends _JsonBaselineBuilder {
     ChildWidgetBuilder? childBuilder,
     required JsonWidgetData data,
   }) {
-    final model = JsonBaselineBuilderModel.fromDynamic(
-      args,
-      registry: data.jsonWidgetRegistry,
+    final model = memoizeModel(
+      data.jsonWidgetRegistry,
+      () => JsonBaselineBuilderModel.fromDynamic(
+        args,
+        registry: data.jsonWidgetRegistry,
+      ),
     );
 
     return model;

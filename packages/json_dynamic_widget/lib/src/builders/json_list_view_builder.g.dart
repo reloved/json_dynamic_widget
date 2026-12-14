@@ -37,9 +37,12 @@ class JsonListViewBuilder extends _JsonListViewBuilder {
     ChildWidgetBuilder? childBuilder,
     required JsonWidgetData data,
   }) {
-    final model = JsonListViewBuilderModel.fromDynamic(
-      args,
-      registry: data.jsonWidgetRegistry,
+    final model = memoizeModel(
+      data.jsonWidgetRegistry,
+      () => JsonListViewBuilderModel.fromDynamic(
+        args,
+        registry: data.jsonWidgetRegistry,
+      ),
     );
 
     return model;

@@ -37,7 +37,7 @@ class ForEachFunction {
           debugLabel: 'for_each_$index',
           parent: registry,
         );
-        _logger.finest('[$index] [$value]');
+        _logger.finest(() => '[$index] [$value]');
         reg.setValue(varName, value, originator: null);
         reg.setValue(keyName, index++, originator: null);
 
@@ -46,7 +46,7 @@ class ForEachFunction {
     } else if (iterable is Map) {
       for (var entry in iterable.entries) {
         final reg = JsonWidgetRegistry(parent: registry);
-        _logger.finest('[${entry.key}] [${entry.value}]');
+        _logger.finest(() => '[${entry.key}] [${entry.value}]');
         reg.setValue(varName, entry.value, originator: null);
         reg.setValue(keyName, entry.key, originator: null);
 

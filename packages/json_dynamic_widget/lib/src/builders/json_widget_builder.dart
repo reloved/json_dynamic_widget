@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:json_dynamic_widget/json_dynamic_widget.dart';
 import 'package:logging/logging.dart';
@@ -35,6 +33,80 @@ abstract class JsonWidgetBuilder {
     ChildWidgetBuilder? childBuilder,
     required JsonWidgetData data,
   });
+
+  static final _models = Expando<_MemoizedModel>('JsonWidgetBuilder.model');
+  static final _staticArgs = Expando<bool>('JsonWidgetBuilder.staticArgs');
+  static final _expression = RegExp(r'^\${\s*(.*?)\s*}$');
+
+  /// Returns the model for [args], creating it with [create] at most once per
+  /// args map, builder [type] and [registry] when the args contain no `${...}`
+  /// expressions. Such models only depend on the raw args, so decoding them
+  /// again on every build is wasted work. Callers must not mutate args maps in
+  /// place after building them; replace the [JsonWidgetData] instead.
+  @protected
+  T memoizeModel<T extends JsonWidgetBuilderModel>(
+    JsonWidgetRegistry registry,
+    T Function() create,
+  ) {
+    final args = this.args;
+    if (args is! Map || args.isEmpty) {
+      return create();
+    }
+
+    final cached = _models[args];
+    if (cached != null &&
+        cached.type == type &&
+        identical(cached.registry, registry) &&
+        cached.model is T) {
+      return cached.model as T;
+    }
+
+    if (!registry.usesDefaultArgProcessors || !_isStatic(args)) {
+      return create();
+    }
+
+    final model = create();
+    _models[args] = _MemoizedModel(
+      model: model,
+      registry: registry,
+      type: type,
+    );
+    return model;
+  }
+
+  /// Forgets the memoized model for [args]. Call this after changing an args
+  /// map in place, so the next build decodes it again.
+  static void forgetModel(Object args) {
+    _models[args] = null;
+    _staticArgs[args] = null;
+  }
+
+  static bool _isStatic(Map args) =>
+      _staticArgs[args] ??= !_containsExpression(args);
+
+  /// Mirrors [MapArgProcessor]: nested widgets are processed by their own
+  /// builders, so their args do not count.
+  static bool _containsExpression(dynamic value) {
+    if (value is String) {
+      return _expression.hasMatch(value);
+    }
+    if (value is Map) {
+      if (value['type'] != null && value['args'] != null) {
+        return false;
+      }
+      for (final entry in value.entries) {
+        if (_containsExpression(entry.key) ||
+            _containsExpression(entry.value)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    if (value is Iterable) {
+      return value.any(_containsExpression);
+    }
+    return false;
+  }
 
   /// Builds the widget.  If there are dynamic keys on the [data] object, and
   /// the widget is not a [PreferredSizeWidget], then the returned widget will
@@ -85,20 +157,18 @@ abstract class JsonWidgetBuilder {
 
     dynamic exception;
     StackTrace? stackTrace;
-    var widget = runZonedGuarded(
-      () {
-        return buildCustom(
-          childBuilder: childBuilder,
-          context: context,
-          data: data,
-          key: key,
-        );
-      },
-      (e, stack) {
-        exception = e;
-        stackTrace = stack;
-      },
-    );
+    Widget? widget;
+    try {
+      widget = buildCustom(
+        childBuilder: childBuilder,
+        context: context,
+        data: data,
+        key: key,
+      );
+    } catch (e, stack) {
+      exception = e;
+      stackTrace = stack;
+    }
 
     if (widget == null) {
       final onBuildWidgetFailed = data.jsonWidgetRegistry.onBuildWidgetFailed;
@@ -153,30 +223,53 @@ class _JsonWidgetStatefulState extends State<_JsonWidgetStateful> {
   static final Logger _logger = Logger('_JsonWidgetStatefulState');
 
   late JsonWidgetData _data;
-  StreamSubscription? _subscription;
+  VoidCallback? _removeListener;
 
   @override
   void initState() {
     super.initState();
 
     _data = widget.data;
+    _listen();
+  }
 
-    _subscription = widget.data.jsonWidgetRegistry.valueStream.listen((event) {
-      if (_data.jsonWidgetListenVariables.contains(event.id) == true) {
-        // _data = _data.recreate();
-        if (mounted == true) {
-          setState(() {});
-        }
-      }
-    });
+  @override
+  void didUpdateWidget(_JsonWidgetStateful oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    _data = widget.data;
+    if (!identical(
+          oldWidget.data.jsonWidgetRegistry,
+          widget.data.jsonWidgetRegistry,
+        ) ||
+        !setEquals(
+          oldWidget.data.jsonWidgetListenVariables,
+          widget.data.jsonWidgetListenVariables,
+        )) {
+      _removeListener?.call();
+      _listen();
+    }
   }
 
   @override
   void dispose() {
-    _subscription?.cancel();
-    _subscription = null;
+    _removeListener?.call();
+    _removeListener = null;
 
     super.dispose();
+  }
+
+  void _listen() {
+    _removeListener = _data.jsonWidgetRegistry.addValueListener(
+      _data.jsonWidgetListenVariables,
+      _onValueChanged,
+    );
+  }
+
+  void _onValueChanged() {
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   @override
@@ -210,6 +303,18 @@ $stack
     }
     return result;
   }
+}
+
+class _MemoizedModel {
+  const _MemoizedModel({
+    required this.model,
+    required this.registry,
+    required this.type,
+  });
+
+  final JsonWidgetBuilderModel model;
+  final JsonWidgetRegistry registry;
+  final String type;
 }
 
 abstract class JsonWidgetBuilderModel extends JsonClass {

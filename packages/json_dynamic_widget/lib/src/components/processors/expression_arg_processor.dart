@@ -14,10 +14,11 @@ import 'package:template_expressions/expressions.dart';
 ///
 /// Listen variable names for such a expression is ['var1'].
 class ExpressionArgProcessor implements ArgProcessor {
-  final _matchRegexp = RegExp(r'^\${\s*(.*?)\s*}$');
+  static final _matchRegexp = RegExp(r'^\${\s*(.*?)\s*}$');
+
   @override
   bool support(dynamic arg) {
-    return arg != null && arg is String && _matchRegexp.hasMatch(arg);
+    return arg is String && arg.startsWith(r'${') && _matchRegexp.hasMatch(arg);
   }
 
   @override
@@ -63,13 +64,25 @@ class ArgsExpressionEvaluator extends ExpressionEvaluator {
 
   dynamic evaluate(Expression expression) => super.eval(expression, {});
 
+  /// Reads variables from the registry on every lookup instead of caching
+  /// them in [context], which nested evaluations share: a function called
+  /// earlier in the same expression may have changed them, e.g. `match_regex`.
   @override
   dynamic evalVariable(Variable variable, Map<String, dynamic> context) {
     final variableName = variable.identifier.name;
-    return super.evalVariable(
-      variable,
-      _updateContextIfNeeded(context, variableName),
-    );
+    if (context.containsKey(variableName)) {
+      return context[variableName];
+    }
+
+    final function = registry.getFunction(variableName);
+    if (function != null) {
+      return function;
+    }
+
+    if (calculateListenVariables) {
+      _jsonWidgetListenVariables.add(variableName);
+    }
+    return registry.getValue(variableName);
   }
 
   @override
@@ -91,8 +104,7 @@ class ArgsExpressionEvaluator extends ExpressionEvaluator {
     dynamic objectIndexValue;
     final objectValue = eval(expression.object, context);
     if (objectValue != null) {
-      objectIndexValue =
-          eval(expression.object, context)[eval(expression.index, context)];
+      objectIndexValue = objectValue[eval(expression.index, context)];
     }
     return objectIndexValue;
   }
@@ -115,23 +127,5 @@ class ArgsExpressionEvaluator extends ExpressionEvaluator {
       result = Function.apply(callee, arguments);
     }
     return result;
-  }
-
-  Map<String, dynamic> _updateContextIfNeeded(
-    Map<String, dynamic> context,
-    String variableName,
-  ) {
-    if (!context.containsKey(variableName)) {
-      final function = registry.getFunction(variableName);
-      if (function == null) {
-        if (calculateListenVariables) {
-          _jsonWidgetListenVariables.add(variableName);
-        }
-        context[variableName] = registry.getValue(variableName);
-      } else {
-        context[variableName] = function;
-      }
-    }
-    return context;
   }
 }
